@@ -23,7 +23,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    pub fn scan(&mut self) -> Result<Vec<Token>, String> {
+    pub fn scan(&mut self) -> Vec<Token> {
         while let Some(c) = self.next() {
             if c.is_whitespace() {
                 continue
@@ -110,7 +110,7 @@ impl<'a> Lexer<'a> {
             }
         }
 
-        Ok(self.tokens.clone())
+        self.tokens.clone()
     }
 
     fn peek(&mut self) -> Option<&char> {
@@ -138,7 +138,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn error(&mut self, text: String) {
-        println!("[{}:{}] {}", self.start, self.current, text)
+        eprintln!("[{}:{}] {}", self.start, self.current, text)
     }
 
     fn comment(&mut self) {
