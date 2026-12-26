@@ -14,7 +14,7 @@ pub struct Lexer<'a> {
 impl<'a> Lexer<'a> {
     pub fn new(input: &'a str) -> Self {
         Lexer {
-            tokens: vec!(),
+            tokens: vec![],
             input,
             chars: input.chars().peekable(),
             current: 0,
@@ -144,9 +144,9 @@ impl<'a> Lexer<'a> {
             .filter(|c| c.eq(&'\n'))
             .count();
 
-        let line_offset = self.input[..offset].rfind('\n').unwrap_or_else(|| 0);
+        let line_offset = self.input[..offset].rfind('\n').unwrap_or(0);
         let column = offset - line_offset - 2;
-        let line_end = line_offset + self.input[(line_offset + 1)..self.input.len()].find('\n').unwrap_or_else(|| column + 2);
+        let line_end = line_offset + self.input[(line_offset + 1)..self.input.len()].find('\n').unwrap_or(column + 2);
 
         let line = self.input[(line_offset + 1)..=line_end].to_string();
 
@@ -222,7 +222,7 @@ impl<'a> Lexer<'a> {
 
         match self.lex.parse::<i64>() {
             Ok(n) => self.add_token(TokenType::Number(n)),
-            Err(e) => self.error(format!("Number parsing error for {}", self.lex)),
+            Err(_) => self.error(format!("Number parsing error for {}", self.lex)),
         }
     }
 
