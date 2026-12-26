@@ -1,0 +1,10 @@
+fn mn() -> v {
+    # invalid character in var name
+    vr firstElement:i = 0;
+
+    # invalid character in expression
+    vl value:i = ~firstElement;
+
+    # unterminated string
+    vl str:s = "this is unterminated string
+}

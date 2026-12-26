@@ -17,11 +17,11 @@ fn mn() -> v {
 
 ## 1. Lexical structure
 
-**Characters.** The whole file, including strings and comments, may contain only `a`–`z`, `0`–`9`, `_`, whitespace
-(space, tab, `\n`, `\r`) and the symbols below. Anything else (e.g. uppercase letters) is a lexical error.
+**Characters.** Strings and comments may contain any characters. The rest of the file may contain only `a`–`z`, `0`–`9`, `_`,
+whitespace and the symbols below. Anything else (e.g. uppercase letters) is a lexical error.
 
 ```
-+ - * / = ! < > & | ( ) [ ] { } . , : ; @ # " \
++ - * / = ! < > & | ( ) [ ] { } . , : ; @ # "
 ```
 
 Whitespace only separates tokens. The lexer always takes the longest matching token.
@@ -43,7 +43,8 @@ A single `_` is a separate token, allowed only as the loop variable.
 
 **Literals**
 - Integers: decimal digits only; must fit into a 64-bit signed integer (otherwise a lexical error). `-5` is unary minus applied to `5`.
-- Strings: `"..."` on a single line, with the escapes `\n`, `\"`, `\\` only.
+- Strings: `"..."`, may span multiple lines. There are no escapes: `\` is an ordinary character and a string cannot contain `"`.
+  A missing closing `"` is a lexical error.
 - Arrays: `[1, 2, 3]`. `[]` takes its type from the context (`vr a:[i] = [];`); without a known type it is a type error.
 
 **Operators and punctuation**

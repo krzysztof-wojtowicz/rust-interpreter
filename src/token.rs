@@ -1,6 +1,6 @@
 use std::fmt::{Display, Formatter};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TokenType {
     // Types (one character)
     Int, Bool, Str, Void, Thread, Mutex,
@@ -12,7 +12,7 @@ pub enum TokenType {
 
     // Other tokens (one character)
     Comma, Dot, Colon, Semicolon, // , . : ;
-    Underscore, CommaComma,     // _ ..
+    Underscore, DotDot,     // _ ..
     LeftParen, RightParen,      // ()
     LeftBracket, RightBracket,  // []
     LeftBrace, RightBrace,      // {}
@@ -41,22 +41,22 @@ pub enum TokenType {
 pub struct Token {
     ttype: TokenType,
     lexeme: String,
-    length: i32,
-    offset: i32,
+    length: usize,
+    offset: usize,
 }
 
 impl Token {
-    pub fn new(ttype: TokenType, lexeme: String, length: i32, offset: i32) -> Self {
+    pub fn new(ttype: TokenType, lexeme: String, length: usize, offset: usize) -> Self {
         Token { ttype, lexeme, length, offset }
     }
 
-    pub fn ttype(self) -> TokenType { self.ttype }
+    pub fn ttype(&self) -> &TokenType { &self.ttype }
 
-    pub fn lexeme(self) -> String { self.lexeme }
+    pub fn lexeme(&self) -> &str { &self.lexeme }
 
-    pub fn length(self) -> i32 { self.length }
+    pub fn length(&self) -> usize { self.length }
 
-    pub fn offset(self) -> i32 { self.offset }
+    pub fn offset(&self) -> usize { self.offset }
 }
 
 impl Display for TokenType {

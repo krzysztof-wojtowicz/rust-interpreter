@@ -22,7 +22,15 @@ fn main() {
 
     let mut lexer = Lexer::new(&input);
 
-    for tk in lexer.scan() {
+    let tokens = match lexer.scan() {
+        Ok(tokens) => tokens,
+        Err(errors) => {
+            for e in errors { eprintln!("{e}"); }
+            std::process::exit(1);
+        }
+    };
+
+    for tk in tokens {
         println!("{}", tk);
     }
 }

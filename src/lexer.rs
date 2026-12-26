@@ -6,9 +6,10 @@ pub struct Lexer<'a> {
     tokens: Vec<Token>,
     input: &'a str,
     chars: Peekable<Chars<'a>>,
-    current: i32,
-    start: i32,
+    current: usize,
+    start: usize,
     lex: String,
+    errors: Vec<String>,
 }
 
 impl<'a> Lexer<'a> {
@@ -20,16 +21,17 @@ impl<'a> Lexer<'a> {
             current: 0,
             start: 0,
             lex: String::new(),
+            errors: vec![],
         }
     }
 
-    pub fn scan(&mut self) -> Vec<Token> {
+    pub fn scan(&mut self) -> Result<Vec<Token>, Vec<String>> {
         while let Some(c) = self.next() {
             if c.is_whitespace() {
                 continue
             }
 
-            self.start = self.current - 1;
+            self.start = self.current - c.len_utf8();
             self.lex.clear();
             self.lex.push(c);
 
@@ -90,8 +92,8 @@ impl<'a> Lexer<'a> {
                     _ => self.error(format!("Unexpected char {}", c)),
                 }
                 '.' => match self.peek() {
-                    Some('.') => self.add_double_token(TokenType::CommaComma),
-                    _ => self.add_token(TokenType::Comma),
+                    Some('.') => self.add_double_token(TokenType::DotDot),
+                    _ => self.add_token(TokenType::Dot),
                 }
 
                 // comments (starting with #)
@@ -110,7 +112,11 @@ impl<'a> Lexer<'a> {
             }
         }
 
-        self.tokens.clone()
+        self.start = self.current;
+        self.lex.clear();
+        self.add_token(TokenType::Eof);
+
+        if self.errors.is_empty() { Ok(self.tokens.clone()) } else { Err(self.errors.clone()) }
     }
 
     fn peek(&mut self) -> Option<&char> {
@@ -118,8 +124,9 @@ impl<'a> Lexer<'a> {
     }
 
     fn next(&mut self) -> Option<char> {
-        self.current += 1;
-        self.chars.next()
+        let c = self.chars.next()?;
+        self.current += c.len_utf8();
+        Some(c)
     }
 
     fn add_token(&mut self, ttype: TokenType) {
@@ -138,21 +145,15 @@ impl<'a> Lexer<'a> {
     }
 
     fn error(&mut self, text: String) {
-        let offset = self.current as usize;
-        let line_idx = self.input[..offset]
-            .chars()
-            .filter(|c| c.eq(&'\n'))
-            .count();
+        let before = &self.input[..self.start];
+        let line_no = before.matches('\n').count() + 1;
+        let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+        let column = before[line_start..].chars().count();
+        let line = self.input[line_start..].lines().next().unwrap_or("");
 
-        let line_offset = self.input[..offset].rfind('\n').unwrap_or(0);
-        let column = offset - line_offset - 2;
-        let line_end = line_offset + self.input[(line_offset + 1)..self.input.len()].find('\n').unwrap_or(column + 2);
-
-        let line = self.input[(line_offset + 1)..=line_end].to_string();
-
-        let e_text = format!("[{}:{}] {}: ", line_idx + 1, column + 1, text);
-        eprintln!("{}{}", e_text, line);
-        eprintln!("{}", " ".repeat(e_text.len() + column) + "^")
+        let e_text = format!("error[{}:{}] {}: ", line_no, column + 1, text);
+        let caret = " ".repeat(e_text.chars().count() + column) + "^";
+        self.errors.push(format!("{e_text}{line}\n{caret}"));
     }
 
     fn comment(&mut self) {
@@ -237,7 +238,7 @@ impl<'a> Lexer<'a> {
 
         match self.lex.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
             Some(s) => self.add_token(TokenType::String(s.to_string())),
-            None => self.error(format!("String parsing error for {}", self.lex)),
+            None => self.error(String::from("Unterminated string")),
         }
     }
 }

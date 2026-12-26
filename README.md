@@ -9,7 +9,7 @@ Interpreter for a simple, custom language (`mini_lang`) made in Rust. Project fo
 
 ## Language overview
 
-A small, statically typed language. Keywords have at most two letters, built-in types exactly one, and source files (`.mini`) use lowercase letters only. The program starts in the function `mn`.
+A small, statically typed language. Keywords have at most two letters, built-in types exactly one, and source files (`.mini`) use lowercase letters only (except in strings and comments). The program starts in the function `mn`.
 
 ## Project structure
 
