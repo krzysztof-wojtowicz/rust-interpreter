@@ -1,8 +1,24 @@
 # Interpreter
 
-Interpreter for a simple, custom language made in RUST. Project for a Programming in Rust course @ MiNI WUT. Project deadline is 14.01.2026.
+Interpreter for a simple, custom language (`mini_lang`) made in Rust. Project for a Programming in Rust course @ MiNI WUT. Project deadline is 14.01.2027.
 
-[Instructions (PL)](./task_PL.pdf)
+- [Instructions (PL)](./task_PL.pdf)
+- [Full language specification](./SYNTAX.md)
+
+---
+
+## Language overview
+
+A small, statically typed language. Keywords have at most two letters, built-in types exactly one, and source files (`.mini`) use lowercase letters only. The program starts in the function `mn`.
+
+## Project structure
+
+| path           | content                                      |
+|----------------|----------------------------------------------|
+| `src/main.rs`  | entry point of the interpreter |
+| `SYNTAX.md`    | language specification                       |
+| `ADDITIONS`    | list of implemented additional features      |
+| `task_PL.pdf`  | project instructions                         |
 
 ---
 
