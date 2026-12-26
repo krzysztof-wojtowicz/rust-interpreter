@@ -1,5 +1,6 @@
+use std::fmt::{Display, Formatter};
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum TokenType {
     // Types (one character)
     Int, Bool, Str, Void, Thread, Mutex,
@@ -56,4 +57,16 @@ impl Token {
     pub fn length(self) -> i32 { self.length }
 
     pub fn offset(self) -> i32 { self.offset }
+}
+
+impl Display for TokenType {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+
+impl Display for Token {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} -> '{}' @{}, len:{}", self.ttype, self.lexeme, self.offset, self.length)
+    }
 }
