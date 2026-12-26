@@ -83,11 +83,11 @@ impl<'a> Lexer<'a> {
                 }
                 '&' => match self.peek() {
                     Some('&') => self.add_double_token(TokenType::And),
-                    _ => self.error(format!("Unexpected char: {}", c)),
+                    _ => self.error(format!("Unexpected char {}", c)),
                 }
                 '|' => match self.peek() {
                     Some('|') => self.add_double_token(TokenType::Or),
-                    _ => self.error(format!("Unexpected char: {}", c)),
+                    _ => self.error(format!("Unexpected char {}", c)),
                 }
                 '.' => match self.peek() {
                     Some('.') => self.add_double_token(TokenType::CommaComma),
@@ -106,7 +106,7 @@ impl<'a> Lexer<'a> {
                 // keywords and identifiers (always start with a-z)
                 'a'..='z' => self.identifier(),
 
-                _ => self.error(format!("Unexpected char: {}", c)),
+                _ => self.error(format!("Unexpected char {}", c)),
             }
         }
 
@@ -138,7 +138,21 @@ impl<'a> Lexer<'a> {
     }
 
     fn error(&mut self, text: String) {
-        eprintln!("[{}:{}] {}", self.start, self.current, text)
+        let offset = self.current as usize;
+        let line_idx = self.input[..offset]
+            .chars()
+            .filter(|c| c.eq(&'\n'))
+            .count();
+
+        let line_offset = self.input[..offset].rfind('\n').unwrap_or_else(|| 0);
+        let column = offset - line_offset - 2;
+        let line_end = line_offset + self.input[(line_offset + 1)..self.input.len()].find('\n').unwrap_or_else(|| column + 2);
+
+        let line = self.input[(line_offset + 1)..=line_end].to_string();
+
+        let e_text = format!("[{}:{}] {}: ", line_idx + 1, column + 1, text);
+        eprintln!("{}{}", e_text, line);
+        eprintln!("{}", " ".repeat(e_text.len() + column) + "^")
     }
 
     fn comment(&mut self) {
@@ -208,7 +222,7 @@ impl<'a> Lexer<'a> {
 
         match self.lex.parse::<i64>() {
             Ok(n) => self.add_token(TokenType::Number(n)),
-            Err(e) => self.error(format!("Number parsing error for {}: {}", self.lex, e)),
+            Err(e) => self.error(format!("Number parsing error for {}", self.lex)),
         }
     }
 
