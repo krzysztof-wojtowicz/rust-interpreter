@@ -3,6 +3,7 @@ use crate::lexer::Lexer;
 
 pub mod token;
 pub mod lexer;
+pub mod ast;
 
 fn main() {
     let mut matches = Command::new("interpreter")
