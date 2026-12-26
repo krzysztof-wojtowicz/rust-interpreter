@@ -1,0 +1,13 @@
+fn mn() -> v {
+    # first and second elements
+    vr x1:i = 0;
+    vr x2:i = 1;
+
+    # for loop
+    fr _ in 0..10 {
+        vl tmp:i = x2;
+        x2 += x1;
+        x1 = tmp;
+    }
+    pt x1.i2s();    # 10th fibonacci number
+}
