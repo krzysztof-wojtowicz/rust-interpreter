@@ -2,15 +2,11 @@ use std::iter::Peekable;
 use std::vec::IntoIter;
 use crate::ast::{Decl, Expr, ExprKind, Fun, Item, Program, Type};
 use crate::ast::ItemKind::{Declaration, Function};
+use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 
 pub struct Parser {
     tokens: Peekable<IntoIter<Token>>,
-}
-
-pub struct ParserError {
-    pub text: String,
-    pub offset: usize,
 }
 
 impl Parser {
@@ -20,7 +16,7 @@ impl Parser {
         }
     }
 
-    pub fn parse(&mut self) -> Result<Program, ParserError> {
+    pub fn parse(&mut self) -> Result<Program, Error> {
         let mut program: Program = vec![];
         let mut token = self.next_token()?;
 
@@ -49,7 +45,7 @@ impl Parser {
         Ok(program)
     }
 
-    fn unexpected_token(token: &Token, expected: &str) -> ParserError {
+    fn unexpected_token(token: &Token, expected: &str) -> Error {
         let text = if token.ttype() == &TokenType::Eof {
             format!("Expected {}, found end of file", expected)
         }
@@ -57,20 +53,22 @@ impl Parser {
             format!("Expected {}, found {}", expected, token.lexeme())
         };
 
-        ParserError {
+        Error {
+            kind: ErrorKind::Parser,
             text,
             offset: token.offset(),
         }
     }
 
-    fn unexpected_end() -> ParserError {
-        ParserError {
+    fn unexpected_end() -> Error {
+        Error {
+            kind: ErrorKind::Parser,
             text: String::from("Unexpected end"),
             offset: 0,
         }
     }
 
-    fn next_token(&mut self) -> Result<Token, ParserError> {
+    fn next_token(&mut self) -> Result<Token, Error> {
         if let Some(token) = self.tokens.next() {
             Ok(token)
         }
@@ -79,7 +77,7 @@ impl Parser {
         }
     }
 
-    fn check_token_type(&mut self, token_type: &TokenType, expected: &str) -> Result<(), ParserError> {
+    fn check_token_type(&mut self, token_type: &TokenType, expected: &str) -> Result<(), Error> {
         let token = self.next_token()?;
 
         if token.ttype() != token_type {
@@ -90,7 +88,7 @@ impl Parser {
         }
     }
 
-    fn declaration(&mut self, mutable: bool) -> Result<Decl, ParserError> {
+    fn declaration(&mut self, mutable: bool) -> Result<Decl, Error> {
         // get variable name from identifier
         let name = self.identifier()?;
 
@@ -112,7 +110,7 @@ impl Parser {
         })
     }
 
-    fn get_type(&mut self) -> Result<Type, ParserError> {
+    fn get_type(&mut self) -> Result<Type, Error> {
         let token = self.next_token()?;
 
         match token.ttype() {
@@ -130,7 +128,7 @@ impl Parser {
         }
     }
 
-    fn identifier(&mut self) -> Result<String, ParserError> {
+    fn identifier(&mut self) -> Result<String, Error> {
         let token = self.next_token()?;
         match token.ttype() {
             TokenType::Identifier(s) => Ok(s.clone()),
@@ -138,15 +136,15 @@ impl Parser {
         }
     }
 
-    fn function(&mut self) -> Result<Fun, ParserError> {
+    fn function(&mut self) -> Result<Fun, Error> {
         todo!()
     }
 
-    fn expression(&mut self) -> Result<Expr, ParserError> {
+    fn expression(&mut self) -> Result<Expr, Error> {
         self.primary()
     }
 
-    fn primary(&mut self) -> Result<Expr, ParserError> {
+    fn primary(&mut self) -> Result<Expr, Error> {
         let token = self.next_token()?;
 
         let kind = match token.ttype() {

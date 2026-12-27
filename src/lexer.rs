@@ -1,22 +1,21 @@
 use std::iter::Peekable;
 use std::str::Chars;
+use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 
 pub struct Lexer<'a> {
     tokens: Vec<Token>,
-    input: &'a str,
     chars: Peekable<Chars<'a>>,
     current: usize,
     start: usize,
     lex: String,
-    errors: Vec<String>,
+    errors: Vec<Error>,
 }
 
 impl<'a> Lexer<'a> {
     pub fn new(input: &'a str) -> Self {
         Lexer {
             tokens: vec![],
-            input,
             chars: input.chars().peekable(),
             current: 0,
             start: 0,
@@ -25,7 +24,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    pub fn scan(&mut self) -> Result<Vec<Token>, Vec<String>> {
+    pub fn scan(&mut self) -> Result<Vec<Token>, Vec<Error>> {
         while let Some(c) = self.next() {
             if c.is_whitespace() {
                 continue
@@ -144,18 +143,6 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn error(&mut self, text: String) {
-        let before = &self.input[..self.start];
-        let line_no = before.matches('\n').count() + 1;
-        let line_start = before.rfind('\n').map_or(0, |i| i + 1);
-        let column = before[line_start..].chars().count();
-        let line = self.input[line_start..].lines().next().unwrap_or("");
-
-        let e_text = format!("error[{}:{}] {}: ", line_no, column + 1, text);
-        let caret = " ".repeat(e_text.chars().count() + column) + "^";
-        self.errors.push(format!("{e_text}{line}\n{caret}"));
-    }
-
     fn comment(&mut self) {
         while let Some(next) = self.next() {
             match next {
@@ -240,5 +227,15 @@ impl<'a> Lexer<'a> {
             Some(s) => self.add_token(TokenType::String(s.to_string())),
             None => self.error(String::from("Unterminated string")),
         }
+    }
+
+    fn error(&mut self, text: String) {
+        self.errors.push(
+            Error {
+                kind: ErrorKind::Lexer,
+                text,
+                offset: self.start,
+            }
+        )
     }
 }
