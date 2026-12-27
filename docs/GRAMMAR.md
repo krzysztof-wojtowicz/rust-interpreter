@@ -23,7 +23,7 @@ It does not cover structs, threads and mutexes yet.
 ## Program
 
 ```
-program         = { ( declaration , ";" ) | function } , EOF ;
+program         = { declaration | function } , EOF ;
 
 function        = "fn" , IDENTIFIER , "(" , [ parameters ] , ")" , "->" , type , block ;
 parameters      = IDENTIFIER , ":" , type , { "," , IDENTIFIER , ":" , type } , [ "," ] ;
@@ -35,18 +35,17 @@ parameters      = IDENTIFIER , ":" , type , { "," , IDENTIFIER , ":" , type } , 
 
 ```
 block           = "{" , { statement } , "}" ;
-statement       = ( ( declaration | assignment | break | continue | return | print
-                    | expression ) , ";" )
-                    | block | if | while | for ;
+statement       = declaration | assignment | break | continue | return | print
+                    | ( expression , ";" ) | block | if | while | for ;
 
-declaration     = ( "vr" | "vl" ) , IDENTIFIER , ":" , type , "=" , expression ;
-assignment      = target , ( "=" | "+=" | "-=" | "*=" | "/=" ) , expression ;
+declaration     = ( "vr" | "vl" ) , IDENTIFIER , ":" , type , "=" , expression , ";" ;
+assignment      = target , ( "=" | "+=" | "-=" | "*=" | "/=" ) , expression , ";" ;
 target          = IDENTIFIER , { "[" , expression , "]" } ;
 
-break           = "br" ;
-continue        = "ct" ;
-return          = "rn" , [ expression ] ;
-print           = "pt" , expression ;
+break           = "br" , ";" ;
+continue        = "ct" , ";" ;
+return          = "rn" , [ expression ] , ";" ;
+print           = "pt" , expression , ";" ;
 
 if              = "if" , expression , block ,
                     { "el" , "if" , expression , block } ,

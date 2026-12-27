@@ -10,12 +10,12 @@ pub struct Item {
 
 #[derive(Debug, Clone)]
 pub enum ItemKind {
-    Function(Box<Function>),
-    Declaration(Box<Declaration>),  // global variable
+    Function(Box<Fun>),
+    Declaration(Box<Decl>),  // global variable
 }
 
 #[derive(Debug, Clone)]
-pub struct Function {
+pub struct Fun {
     pub name: String,
     pub parameters: Vec<Variable>,
     pub return_type: Type,
@@ -37,7 +37,7 @@ pub struct Stmt {
 
 #[derive(Debug, Clone)]
 pub enum StmtKind {
-    Declaration(Box<Declaration>),
+    Declaration(Box<Decl>),
     Assignment(Box<Assignment>),
     Break,
     Continue,
@@ -51,7 +51,7 @@ pub enum StmtKind {
 }
 
 #[derive(Debug, Clone)]
-pub struct Declaration {
+pub struct Decl {
     pub mutable: bool,  // true for vr, false for vl
     pub variable: Variable,
     pub value: Expr,
