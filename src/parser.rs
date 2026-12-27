@@ -1,6 +1,6 @@
 use std::iter::Peekable;
 use std::vec::IntoIter;
-use crate::ast::{Decl, Expr, Fun, Item, Program, Type};
+use crate::ast::{Decl, Expr, ExprKind, Fun, Item, Program, Type};
 use crate::ast::ItemKind::{Declaration, Function};
 use crate::token::{Token, TokenType};
 
@@ -143,6 +143,24 @@ impl Parser {
     }
 
     fn expression(&mut self) -> Result<Expr, ParserError> {
-        todo!()
+        self.primary()
+    }
+
+    fn primary(&mut self) -> Result<Expr, ParserError> {
+        let token = self.next_token()?;
+
+        let kind = match token.ttype() {
+            TokenType::Number(n) => ExprKind::Number(*n),
+            TokenType::String(s) => ExprKind::String(s.clone()),
+            TokenType::Identifier(s) => ExprKind::Identifier(s.clone()),
+            TokenType::True => ExprKind::Bool(true),
+            TokenType::False => ExprKind::Bool(false),
+            _ => return Err(Self::unexpected_token(&token, "expression")),
+        };
+
+        Ok(Expr {
+            kind,
+            offset: token.offset(),
+        })
     }
 }
