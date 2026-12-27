@@ -9,8 +9,8 @@ pub struct Parser {
 }
 
 pub struct ParserError {
-    text: String,
-    offset: usize,
+    pub text: String,
+    pub offset: usize,
 }
 
 impl Parser {
