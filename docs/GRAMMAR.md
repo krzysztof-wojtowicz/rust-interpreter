@@ -26,7 +26,7 @@ It does not cover structs, threads and mutexes yet.
 program         = { declaration | function } , EOF ;
 
 function        = "fn" , IDENTIFIER , "(" , [ parameters ] , ")" , "->" , type , block ;
-parameters      = IDENTIFIER , ":" , type , { "," , IDENTIFIER , ":" , type } ;
+parameters      = variable , { "," , variable } ;
 ```
 
 - `mn` is an ordinary `IDENTIFIER` here. The type checker verifies that it exists and has the right signature.
@@ -38,7 +38,7 @@ block           = "{" , { statement } , "}" ;
 statement       = declaration | assignment | break | continue | return | print
                     | ( expression , ";" ) | block | if | while | for ;
 
-declaration     = ( "vr" | "vl" ) , IDENTIFIER , ":" , type , "=" , expression , ";" ;
+declaration     = ( "vr" | "vl" ) , variable , "=" , expression , ";" ;
 assignment      = target , ( "=" | "+=" | "-=" | "*=" | "/=" ) , expression , ";" ;
 target          = IDENTIFIER , { "[" , expression , "]" } ;
 
@@ -85,9 +85,10 @@ arguments       = expression , { "," , expression } ;
 
 - `equality` and `comparison` use `[ ]` instead of `{ }`, because comparisons cannot be chained.
 
-## Types
+## Types & Variables
 
 ```
+variable        = IDENTIFIER , ":" , type ;
 type            = "i" | "b" | "s" | "v" | ( "[" , type , "]" ) ;
 ```
 

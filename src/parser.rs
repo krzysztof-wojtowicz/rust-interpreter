@@ -1,6 +1,6 @@
 use crate::ast::{
     Binary, BinaryOp, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type,
-    Unary, UnaryOp,
+    Unary, UnaryOp, Variable,
 };
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
@@ -12,39 +12,20 @@ pub struct Parser {
 }
 
 impl Parser {
+    // ---------- Constructor ----------
     pub fn new(tokens: Vec<Token>) -> Self {
         Parser {
             tokens: tokens.into_iter().peekable(),
         }
     }
 
+    // ---------- Main parsing method ----------
+    // Returns Program as defined in GRAMMAR.md and ast.rs
     pub fn parse(&mut self) -> Result<Program, Error> {
-        let mut program: Program = vec![];
-        let mut token = self.next_token()?;
-
-        while token.ttype() != &TokenType::Eof {
-            let item = match token.ttype() {
-                TokenType::Var => Item {
-                    kind: ItemKind::Declaration(Box::new(self.declaration(true)?)),
-                    offset: token.offset(),
-                },
-                TokenType::Val => Item {
-                    kind: ItemKind::Declaration(Box::new(self.declaration(false)?)),
-                    offset: token.offset(),
-                },
-                TokenType::Fun => Item {
-                    kind: ItemKind::Function(Box::new(self.function()?)),
-                    offset: token.offset(),
-                },
-                _ => return Err(Self::unexpected_token(&token, "vr, vl or fn")),
-            };
-            program.push(item);
-            token = self.next_token()?;
-        }
-
-        Ok(program)
+        self.program()
     }
 
+    // ---------- Helpers ----------
     fn unexpected_token(token: &Token, expected: &str) -> Error {
         let text = if token.ttype() == &TokenType::Eof {
             format!("Expected {}, found end of file", expected)
@@ -101,13 +82,46 @@ impl Parser {
         self.tokens.peek().is_some_and(|t| t.ttype() == token_type)
     }
 
-    fn declaration(&mut self, mutable: bool) -> Result<Decl, Error> {
-        // get variable name from identifier
-        let (name, var_offset) = self.identifier()?;
+    // ---------- GRAMMAR ----------
+    // Constructed based on GRAMMAR.md, functions correspond to non-terminals
 
-        // get type after colon
-        self.check_next_token_type(&TokenType::Colon, ":")?;
-        let var_type: Type = self.get_type()?;
+    // ---------- Program ----------
+    fn program(&mut self) -> Result<Program, Error> {
+        let mut program: Program = vec![];
+        let mut token = self.next_token()?;
+
+        while token.ttype() != &TokenType::Eof {
+            let item = match token.ttype() {
+                // declarations (global variables)
+                TokenType::Var => Item {
+                    kind: ItemKind::Declaration(Box::new(self.declaration(true)?)),
+                    offset: token.offset(),
+                },
+                TokenType::Val => Item {
+                    kind: ItemKind::Declaration(Box::new(self.declaration(false)?)),
+                    offset: token.offset(),
+                },
+                // function
+                TokenType::Fun => Item {
+                    kind: ItemKind::Function(Box::new(self.function()?)),
+                    offset: token.offset(),
+                },
+                _ => return Err(Self::unexpected_token(&token, "vr, vl or fn")),
+            };
+            program.push(item);
+            token = self.next_token()?;
+        }
+
+        Ok(program)
+    }
+
+    fn function(&mut self) -> Result<Fun, Error> {
+        todo!()
+    }
+
+    // ---------- Statements ----------
+    fn declaration(&mut self, mutable: bool) -> Result<Decl, Error> {
+        let var = self.variable()?;
 
         // get expression after equal sign
         self.check_next_token_type(&TokenType::Equal, "=")?;
@@ -118,41 +132,12 @@ impl Parser {
 
         Ok(Decl {
             mutable,
-            variable: (name, var_type, var_offset),
+            variable: var,
             value: expr,
         })
     }
 
-    fn get_type(&mut self) -> Result<Type, Error> {
-        let token = self.next_token()?;
-
-        match token.ttype() {
-            TokenType::Int => Ok(Type::Int),
-            TokenType::Bool => Ok(Type::Bool),
-            TokenType::Str => Ok(Type::String),
-            TokenType::Void => Ok(Type::Void),
-            // array type, recursive call
-            TokenType::LeftBracket => {
-                let inner = self.get_type()?;
-                self.check_next_token_type(&TokenType::RightBracket, "]")?;
-                Ok(Type::Array(Box::new(inner)))
-            }
-            _ => Err(Self::unexpected_token(&token, "type")),
-        }
-    }
-
-    fn identifier(&mut self) -> Result<(String, usize), Error> {
-        let token = self.next_token()?;
-        match token.ttype() {
-            TokenType::Identifier(s) => Ok((s.clone(), token.offset())),
-            _ => Err(Self::unexpected_token(&token, "identifier")),
-        }
-    }
-
-    fn function(&mut self) -> Result<Fun, Error> {
-        todo!()
-    }
-
+    // ---------- Expressions ----------
     fn expression(&mut self) -> Result<Expr, Error> {
         self.or()
     }
@@ -440,5 +425,43 @@ impl Parser {
         }
 
         Ok(exprs)
+    }
+
+    // ---------- Types, Variables & other ----------
+    fn variable(&mut self) -> Result<Variable, Error> {
+        // get variable name from identifier
+        let (name, var_offset) = self.identifier()?;
+
+        // get type after colon
+        self.check_next_token_type(&TokenType::Colon, ":")?;
+        let var_type: Type = self.get_type()?;
+
+        Ok((name, var_type, var_offset))
+    }
+
+    fn get_type(&mut self) -> Result<Type, Error> {
+        let token = self.next_token()?;
+
+        match token.ttype() {
+            TokenType::Int => Ok(Type::Int),
+            TokenType::Bool => Ok(Type::Bool),
+            TokenType::Str => Ok(Type::String),
+            TokenType::Void => Ok(Type::Void),
+            // array type, recursive call
+            TokenType::LeftBracket => {
+                let inner = self.get_type()?;
+                self.check_next_token_type(&TokenType::RightBracket, "]")?;
+                Ok(Type::Array(Box::new(inner)))
+            }
+            _ => Err(Self::unexpected_token(&token, "type")),
+        }
+    }
+
+    fn identifier(&mut self) -> Result<(String, usize), Error> {
+        let token = self.next_token()?;
+        match token.ttype() {
+            TokenType::Identifier(s) => Ok((s.clone(), token.offset())),
+            _ => Err(Self::unexpected_token(&token, "identifier")),
+        }
     }
 }
