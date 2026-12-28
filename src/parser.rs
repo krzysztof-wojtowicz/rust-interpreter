@@ -105,7 +105,7 @@ impl Parser {
 
         Ok(Decl {
             mutable,
-            variable: (name, var_type),
+            variable: (name.0, var_type, name.1),
             value: expr,
         })
     }
@@ -128,10 +128,10 @@ impl Parser {
         }
     }
 
-    fn identifier(&mut self) -> Result<String, Error> {
+    fn identifier(&mut self) -> Result<(String, usize), Error> {
         let token = self.next_token()?;
         match token.ttype() {
-            TokenType::Identifier(s) => Ok(s.clone()),
+            TokenType::Identifier(s) => Ok((s.clone(), token.offset())),
             _ => Err(Self::unexpected_token(&token, "identifier")),
         }
     }

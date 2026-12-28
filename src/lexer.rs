@@ -24,7 +24,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    pub fn scan(&mut self) -> Result<Vec<Token>, Vec<Error>> {
+    pub fn scan(mut self) -> Result<Vec<Token>, Vec<Error>> {
         while let Some(c) = self.next() {
             if c.is_whitespace() {
                 continue
@@ -115,7 +115,7 @@ impl<'a> Lexer<'a> {
         self.lex.clear();
         self.add_token(TokenType::Eof);
 
-        if self.errors.is_empty() { Ok(self.tokens.clone()) } else { Err(self.errors.clone()) }
+        if self.errors.is_empty() { Ok(self.tokens) } else { Err(self.errors) }
     }
 
     fn peek(&mut self) -> Option<&char> {

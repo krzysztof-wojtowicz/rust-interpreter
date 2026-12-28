@@ -12,7 +12,7 @@ pub struct Error {
     pub offset: usize,
 }
 
-pub fn log_error(input: &str, err: Error) {
+pub fn log_error(input: &str, err: &Error) {
     let before = &input[..err.offset];
     let line_no = before.matches('\n').count() + 1;
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);

@@ -28,7 +28,7 @@ fn main() {
     println!("{:?}", program);
 }
 
-fn get_file_content(path: String) -> String {
+fn get_file_content(path: &str) -> String {
     match std::fs::read_to_string(&path) {
         Ok(input) => input,
         Err(e) => {
@@ -43,7 +43,7 @@ fn run_lexer(input: &str) -> Vec<Token> {
     match lexer.scan() {
         Ok(tokens) => tokens,
         Err(errors) => {
-            for e in errors { log_error(input, e) }
+            for e in errors { log_error(input, &e) }
             std::process::exit(1);
         }
     }
@@ -54,7 +54,7 @@ fn run_parser(tokens: Vec<Token>, input: &str) -> Program {
     match parser.parse() {
         Ok(program) => program,
         Err(err) => {
-            log_error(input, err);
+            log_error(input, &err);
             std::process::exit(1);
         }
     }

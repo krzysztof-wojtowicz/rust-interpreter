@@ -23,7 +23,7 @@ pub struct Fun {
 }
 
 // Name with its declared type
-pub type Variable = (String, Type);
+pub type Variable = (String, Type, usize);
 
 // ---------- Statements ----------
 
