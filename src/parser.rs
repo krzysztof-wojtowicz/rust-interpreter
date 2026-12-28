@@ -154,7 +154,81 @@ impl Parser {
     }
 
     fn expression(&mut self) -> Result<Expr, Error> {
-        self.comparison()
+        self.or()
+    }
+
+    fn or(&mut self) -> Result<Expr, Error> {
+        let mut expr = self.and()?;
+
+        loop {
+            let offset: usize;
+            let op = match self.peek_token()?.ttype() {
+                TokenType::Or => {
+                    offset = self.next_token()?.offset();
+                    BinaryOp::Or
+                }
+                _ => return Ok(expr),
+            };
+
+            expr = Expr {
+                kind: ExprKind::Binary(Box::new(Binary {
+                    op,
+                    left: expr,
+                    right: self.and()?,
+                })),
+                offset,
+            }
+        }
+    }
+
+    fn and(&mut self) -> Result<Expr, Error> {
+        let mut expr = self.equality()?;
+
+        loop {
+            let offset: usize;
+            let op = match self.peek_token()?.ttype() {
+                TokenType::And => {
+                    offset = self.next_token()?.offset();
+                    BinaryOp::And
+                }
+                _ => return Ok(expr),
+            };
+
+            expr = Expr {
+                kind: ExprKind::Binary(Box::new(Binary {
+                    op,
+                    left: expr,
+                    right: self.equality()?,
+                })),
+                offset,
+            }
+        }
+    }
+
+    fn equality(&mut self) -> Result<Expr, Error> {
+        let comparison = self.comparison()?;
+        let offset: usize;
+
+        let op = match self.peek_token()?.ttype() {
+            TokenType::EqualEqual => {
+                offset = self.next_token()?.offset();
+                BinaryOp::Equals
+            }
+            TokenType::NegEqual => {
+                offset = self.next_token()?.offset();
+                BinaryOp::NotEquals
+            }
+            _ => return Ok(comparison),
+        };
+
+        Ok(Expr {
+            kind: ExprKind::Binary(Box::new(Binary {
+                op,
+                left: comparison,
+                right: self.comparison()?,
+            })),
+            offset,
+        })
     }
 
     fn comparison(&mut self) -> Result<Expr, Error> {
