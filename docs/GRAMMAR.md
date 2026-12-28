@@ -26,7 +26,7 @@ It does not cover structs, threads and mutexes yet.
 program         = { declaration | function } , EOF ;
 
 function        = "fn" , IDENTIFIER , "(" , [ parameters ] , ")" , "->" , type , block ;
-parameters      = IDENTIFIER , ":" , type , { "," , IDENTIFIER , ":" , type } , [ "," ] ;
+parameters      = IDENTIFIER , ":" , type , { "," , IDENTIFIER , ":" , type } ;
 ```
 
 - `mn` is an ordinary `IDENTIFIER` here. The type checker verifies that it exists and has the right signature.
@@ -80,7 +80,7 @@ primary         = NUMBER | STRING | IDENTIFIER | "tr" | "fl"
                     | ( "[" , [ arguments ] , "]" )
                     | ( "(" , expression , ")" ) ;
 
-arguments       = expression , { "," , expression } , [ "," ] ;
+arguments       = expression , { "," , expression } ;
 ```
 
 - `equality` and `comparison` use `[ ]` instead of `{ }`, because comparisons cannot be chained.

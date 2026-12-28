@@ -17,9 +17,9 @@ fn main() {
         .arg(Arg::new("path").required(true))
         .get_matches();
 
-    let path = matches.remove_one("path").expect("path is required");
+    let path: String = matches.remove_one("path").expect("path is required");
 
-    let input = get_file_content(path);
+    let input = get_file_content(&path);
 
     let tokens = run_lexer(&input);
 
@@ -29,7 +29,7 @@ fn main() {
 }
 
 fn get_file_content(path: &str) -> String {
-    match std::fs::read_to_string(&path) {
+    match std::fs::read_to_string(path) {
         Ok(input) => input,
         Err(e) => {
             eprintln!("error: cannot read {path}: {e}");
@@ -39,7 +39,7 @@ fn get_file_content(path: &str) -> String {
 }
 
 fn run_lexer(input: &str) -> Vec<Token> {
-    let mut lexer = Lexer::new(input);
+    let lexer = Lexer::new(input);
     match lexer.scan() {
         Ok(tokens) => tokens,
         Err(errors) => {

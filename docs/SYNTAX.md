@@ -154,7 +154,7 @@ fn mn() -> v {
 - A function not returning `v` must end with `rn expr;`, or with a block or an `if` with `el` whose every branch ends this way. Loops do not count.
   In functions returning `v`, `rn;` is optional.
 - Too deep recursion is a runtime error.
-- A trailing comma is allowed in parameters, arguments and arrays.
+- A trailing comma in parameters, arguments and arrays is a syntax error.
 
 **Scopes.** Every block creates a scope. A function sees its own locals and the globals.
 Declaring a name that is already visible is a type error; separate blocks may reuse a name.
