@@ -1,4 +1,4 @@
-use crate::ast::{Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type, Unary, UnaryOp};
+use crate::ast::{Binary, BinaryOp, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type, Unary, UnaryOp};
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 use std::iter::Peekable;
@@ -151,7 +151,33 @@ impl Parser {
     }
 
     fn expression(&mut self) -> Result<Expr, Error> {
-        self.unary()
+        self.factor()
+    }
+
+    fn factor(&mut self) -> Result<Expr, Error> {
+        let mut expr = self.unary()?;
+
+        loop {
+            let offset: usize;
+            let op = match self.peek_token()?.ttype() {
+                TokenType::Star => {
+                    offset = self.next_token()?.offset();
+                    BinaryOp::Multiply
+                }
+                TokenType::Slash => {
+                    offset = self.next_token()?.offset();
+                    BinaryOp::Divide
+                }
+                _ => return Ok( expr )
+            };
+
+            expr = Expr {
+                kind: ExprKind::Binary(Box::new(
+                    Binary { op, left: expr, right: self.unary()? }
+                )),
+                offset,
+            };
+        }
     }
 
     fn unary(&mut self) -> Result<Expr, Error> {

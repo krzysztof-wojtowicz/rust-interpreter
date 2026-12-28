@@ -1,2 +1,2 @@
 # first and second elements
-vr x:i = -10;
+vr x:i = -10 * 3 / 2;
