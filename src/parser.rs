@@ -151,7 +151,33 @@ impl Parser {
     }
 
     fn expression(&mut self) -> Result<Expr, Error> {
-        self.factor()
+        self.term()
+    }
+
+    fn term(&mut self) -> Result<Expr, Error> {
+        let mut expr = self.factor()?;
+
+        loop {
+            let offset: usize;
+            let op = match self.peek_token()?.ttype() {
+                TokenType::Plus => {
+                    offset = self.next_token()?.offset();
+                    BinaryOp::Add
+                }
+                TokenType::Minus => {
+                    offset = self.next_token()?.offset();
+                    BinaryOp::Subtract
+                }
+                _ => return Ok( expr )
+            };
+
+            expr = Expr {
+                kind: ExprKind::Binary(Box::new(
+                    Binary { op, left: expr, right: self.factor()? }
+                )),
+                offset,
+            }
+        }
     }
 
     fn factor(&mut self) -> Result<Expr, Error> {
@@ -195,7 +221,7 @@ impl Parser {
                 offset = self.next_token()?.offset();
                 UnaryOp::Length
             }
-            _ => return Ok( self.postfix()? )
+            _ => return self.postfix()
         };
 
         let operand = self.unary()?;
