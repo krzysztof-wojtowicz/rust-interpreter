@@ -1,2 +1,2 @@
 # first and second elements
-vr x:i = 3 + 1 * 2;
+vr x:i = 3 + y < 10;

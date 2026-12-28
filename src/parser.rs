@@ -1,4 +1,7 @@
-use crate::ast::{Binary, BinaryOp, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type, Unary, UnaryOp};
+use crate::ast::{
+    Binary, BinaryOp, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type,
+    Unary, UnaryOp,
+};
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 use std::iter::Peekable;
@@ -151,7 +154,41 @@ impl Parser {
     }
 
     fn expression(&mut self) -> Result<Expr, Error> {
-        self.term()
+        self.comparison()
+    }
+
+    fn comparison(&mut self) -> Result<Expr, Error> {
+        let term = self.term()?;
+        let offset: usize;
+
+        let op = match self.peek_token()?.ttype() {
+            TokenType::Greater => {
+                offset = self.next_token()?.offset();
+                BinaryOp::Greater
+            }
+            TokenType::GreaterEqual => {
+                offset = self.next_token()?.offset();
+                BinaryOp::GreaterEqual
+            }
+            TokenType::Less => {
+                offset = self.next_token()?.offset();
+                BinaryOp::Less
+            }
+            TokenType::LessEqual => {
+                offset = self.next_token()?.offset();
+                BinaryOp::LessEqual
+            }
+            _ => return Ok(term),
+        };
+
+        Ok(Expr {
+            kind: ExprKind::Binary(Box::new(Binary {
+                op,
+                left: term,
+                right: self.term()?,
+            })),
+            offset,
+        })
     }
 
     fn term(&mut self) -> Result<Expr, Error> {
@@ -168,13 +205,15 @@ impl Parser {
                     offset = self.next_token()?.offset();
                     BinaryOp::Subtract
                 }
-                _ => return Ok( expr )
+                _ => return Ok(expr),
             };
 
             expr = Expr {
-                kind: ExprKind::Binary(Box::new(
-                    Binary { op, left: expr, right: self.factor()? }
-                )),
+                kind: ExprKind::Binary(Box::new(Binary {
+                    op,
+                    left: expr,
+                    right: self.factor()?,
+                })),
                 offset,
             }
         }
@@ -194,13 +233,15 @@ impl Parser {
                     offset = self.next_token()?.offset();
                     BinaryOp::Divide
                 }
-                _ => return Ok( expr )
+                _ => return Ok(expr),
             };
 
             expr = Expr {
-                kind: ExprKind::Binary(Box::new(
-                    Binary { op, left: expr, right: self.unary()? }
-                )),
+                kind: ExprKind::Binary(Box::new(Binary {
+                    op,
+                    left: expr,
+                    right: self.unary()?,
+                })),
                 offset,
             };
         }
@@ -211,7 +252,7 @@ impl Parser {
         let op = match self.peek_token()?.ttype() {
             TokenType::Minus => {
                 offset = self.next_token()?.offset();
-                    UnaryOp::Minus
+                UnaryOp::Minus
             }
             TokenType::Neg => {
                 offset = self.next_token()?.offset();
@@ -221,18 +262,14 @@ impl Parser {
                 offset = self.next_token()?.offset();
                 UnaryOp::Length
             }
-            _ => return self.postfix()
+            _ => return self.postfix(),
         };
 
         let operand = self.unary()?;
-        Ok(
-            Expr {
-                kind: ExprKind::Unary(Box::new(
-                    Unary { op, operand }
-                )),
-                offset
-            }
-        )
+        Ok(Expr {
+            kind: ExprKind::Unary(Box::new(Unary { op, operand })),
+            offset,
+        })
     }
 
     fn postfix(&mut self) -> Result<Expr, Error> {
