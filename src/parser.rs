@@ -95,15 +95,7 @@ impl Parser {
     }
 
     fn check_peek_token_type(&mut self, token_type: &TokenType) -> bool {
-        if let Some(token) = self.tokens.peek() {
-            if token.ttype() != token_type {
-                return false;
-            }
-
-            true
-        } else {
-            false
-        }
+        self.tokens.peek().is_some_and(|t| t.ttype() == token_type)
     }
 
     fn declaration(&mut self, mutable: bool) -> Result<Decl, Error> {
@@ -163,55 +155,48 @@ impl Parser {
     }
 
     fn postfix(&mut self) -> Result<Expr, Error> {
-        let primary = self.primary()?;
-        let offset = primary.offset;
-        let token = self.peek_token()?;
+        let mut expr = self.primary()?;
 
-        match token.ttype() {
-            TokenType::LeftBracket => {
-                self.next_token()?;
-                let inner = self.expression()?;
-                self.check_next_token_type(&TokenType::RightBracket, "]")?;
+        loop {
+            let offset: usize;
+            let kind = match self.peek_token()?.ttype() {
+                TokenType::LeftBracket => {
+                    offset = self.next_token()?.offset();
+                    let index = self.expression()?;
+                    self.check_next_token_type(&TokenType::RightBracket, "]")?;
 
-                Ok(Expr {
-                    kind: ExprKind::Index(Box::new(Index {
-                        object: primary,
-                        index: inner,
-                    })),
-                    offset,
-                })
-            }
-            TokenType::Dot => {
-                self.next_token()?;
-                let (id, _) = self.identifier()?;
+                    ExprKind::Index(Box::new(Index {
+                        object: expr,
+                        index,
+                    }))
+                }
+                TokenType::Dot => {
+                    offset = self.next_token()?.offset();
+                    let (id, _) = self.identifier()?;
 
-                Ok(Expr {
-                    kind: ExprKind::Dot(Box::new(Dot {
-                        object: primary,
+                    ExprKind::Dot(Box::new(Dot {
+                        object: expr,
                         name: id,
-                    })),
-                    offset,
-                })
-            }
-            TokenType::LeftParen => {
-                self.next_token()?;
-                let args = if self.check_peek_token_type(&TokenType::RightParen) {
-                    self.next_token()?;
-                    vec![]
-                } else {
-                    let inner = self.arguments()?;
-                    self.check_next_token_type(&TokenType::RightParen, ")")?;
-                    inner
-                };
-                Ok(Expr {
-                    kind: ExprKind::Call(Box::new(Call {
-                        callee: primary,
+                    }))
+                }
+                TokenType::LeftParen => {
+                    offset = self.next_token()?.offset();
+                    let args = if self.check_peek_token_type(&TokenType::RightParen) {
+                        self.next_token()?;
+                        vec![]
+                    } else {
+                        let inner = self.arguments()?;
+                        self.check_next_token_type(&TokenType::RightParen, ")")?;
+                        inner
+                    };
+                    ExprKind::Call(Box::new(Call {
+                        callee: expr,
                         arguments: args,
-                    })),
-                    offset,
-                })
-            }
-            _ => Ok(primary),
+                    }))
+                }
+                _ => return Ok(expr),
+            };
+            expr = Expr { kind, offset };
         }
     }
 
