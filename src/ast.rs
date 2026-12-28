@@ -139,9 +139,9 @@ pub struct Unary {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum UnaryOp {
-    Neg,        // -
-    Not,        // !
-    Length,     // @
+    Minus,          // -
+    Neg,            // !
+    Length,         // @
 }
 
 // object[index]

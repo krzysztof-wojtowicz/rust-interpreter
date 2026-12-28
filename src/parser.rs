@@ -1,4 +1,4 @@
-use crate::ast::{Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type};
+use crate::ast::{Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type, Unary, UnaryOp};
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 use std::iter::Peekable;
@@ -151,7 +151,36 @@ impl Parser {
     }
 
     fn expression(&mut self) -> Result<Expr, Error> {
-        self.postfix()
+        self.unary()
+    }
+
+    fn unary(&mut self) -> Result<Expr, Error> {
+        let offset: usize;
+        let op = match self.peek_token()?.ttype() {
+            TokenType::Minus => {
+                offset = self.next_token()?.offset();
+                    UnaryOp::Minus
+            }
+            TokenType::Neg => {
+                offset = self.next_token()?.offset();
+                UnaryOp::Neg
+            }
+            TokenType::At => {
+                offset = self.next_token()?.offset();
+                UnaryOp::Length
+            }
+            _ => return Ok( self.postfix()? )
+        };
+
+        let operand = self.unary()?;
+        Ok(
+            Expr {
+                kind: ExprKind::Unary(Box::new(
+                    Unary { op, operand }
+                )),
+                offset
+            }
+        )
     }
 
     fn postfix(&mut self) -> Result<Expr, Error> {
