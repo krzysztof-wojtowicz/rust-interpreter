@@ -1,2 +1,7 @@
-# first and second elements
-vr x:i = y < 10 && x > 5 || tr;
+# main function
+fn mn() -> v {
+    vr x:i = 0;
+    {
+        vl y:i = 1;
+    }
+}

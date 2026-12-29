@@ -1,7 +1,4 @@
-use crate::ast::{
-    Binary, BinaryOp, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Type,
-    Unary, UnaryOp, Variable,
-};
+use crate::ast::{Binary, BinaryOp, Block, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Stmt, StmtKind, Type, Unary, UnaryOp, Variable};
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 use std::iter::Peekable;
@@ -88,39 +85,113 @@ impl Parser {
     // ---------- Program ----------
     fn program(&mut self) -> Result<Program, Error> {
         let mut program: Program = vec![];
-        let mut token = self.next_token()?;
+        let mut token = self.peek_token()?;
 
         while token.ttype() != &TokenType::Eof {
+            let offset = token.offset();
             let item = match token.ttype() {
                 // declarations (global variables)
                 TokenType::Var => Item {
                     kind: ItemKind::Declaration(Box::new(self.declaration(true)?)),
-                    offset: token.offset(),
+                    offset,
                 },
                 TokenType::Val => Item {
                     kind: ItemKind::Declaration(Box::new(self.declaration(false)?)),
-                    offset: token.offset(),
+                    offset,
                 },
                 // function
                 TokenType::Fun => Item {
                     kind: ItemKind::Function(Box::new(self.function()?)),
-                    offset: token.offset(),
+                    offset,
                 },
                 _ => return Err(Self::unexpected_token(&token, "vr, vl or fn")),
             };
             program.push(item);
-            token = self.next_token()?;
+            token = self.peek_token()?;
         }
 
         Ok(program)
     }
 
     fn function(&mut self) -> Result<Fun, Error> {
+        self.check_next_token_type(&TokenType::Fun, "fn")?;
+
+        // get name
+        let (name, _) = self.identifier()?;
+
+        // ger params if any
+        self.check_next_token_type(&TokenType::LeftParen, "(")?;
+        let parameters = if self.check_peek_token_type(&TokenType::RightParen) {
+            self.next_token()?;
+            vec![]
+        } else {
+            let temp = self.parameters()?;
+            self.check_next_token_type(&TokenType::RightParen, ")")?;
+            temp
+        };
+
+        // check return type
+        self.check_next_token_type(&TokenType::Arrow, "->")?;
+        let return_type = self.get_type()?;
+
+        // get fun block
+        let block = self.block()?;
+
+        Ok(Fun {
+            name,
+            parameters,
+            return_type,
+            block,
+        })
+    }
+
+    fn parameters(&mut self) -> Result<Vec<Variable>, Error> {
         todo!()
     }
 
     // ---------- Statements ----------
+    fn block(&mut self) -> Result<Block, Error> {
+        self.check_next_token_type(&TokenType::LeftBrace, "{")?;
+
+        let mut stmts: Block = vec![];
+
+        while !self.check_peek_token_type(&TokenType::RightBrace) {
+            stmts.push(self.statement()?);
+        }
+
+        self.check_next_token_type(&TokenType::RightBrace, "}")?;
+
+        Ok(stmts)
+    }
+
+    fn statement(&mut self) -> Result<Stmt, Error> {
+        let token = self.peek_token()?;
+        let offset = token.offset();
+
+        let kind = match token.ttype() {
+            TokenType::Var => {
+                StmtKind::Declaration(Box::new(self.declaration(true)?))
+            }
+            TokenType::Val => {
+                StmtKind::Declaration(Box::new(self.declaration(false)?))
+            }
+            TokenType::LeftBrace => {
+                StmtKind::Block(self.block()?)
+            }
+            _ => return Err( Self::unexpected_token(&token, "statement"))
+        };
+
+        Ok(Stmt { kind, offset })
+    }
+
     fn declaration(&mut self, mutable: bool) -> Result<Decl, Error> {
+        if mutable {
+            self.check_next_token_type(&TokenType::Var, "vr")?;
+        }
+        else {
+            self.check_next_token_type(&TokenType::Val, "vl")?;
+        }
+
         let var = self.variable()?;
 
         // get expression after equal sign
