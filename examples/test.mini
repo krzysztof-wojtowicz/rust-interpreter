@@ -1,5 +1,5 @@
 # main function
-fn mn() -> v {
+fn mn(args:[s]) -> v {
     vr x:i = 0;
     {
         vl y:i = 1;

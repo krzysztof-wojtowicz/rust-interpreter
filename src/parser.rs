@@ -1,4 +1,7 @@
-use crate::ast::{Binary, BinaryOp, Block, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item, ItemKind, Program, Stmt, StmtKind, Type, Unary, UnaryOp, Variable};
+use crate::ast::{
+    Assignment, Binary, BinaryOp, Block, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item,
+    ItemKind, Program, Stmt, StmtKind, Type, Unary, UnaryOp, Variable,
+};
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 use std::iter::Peekable;
@@ -146,7 +149,18 @@ impl Parser {
     }
 
     fn parameters(&mut self) -> Result<Vec<Variable>, Error> {
-        todo!()
+        let mut vars: Vec<Variable> = vec![];
+
+        loop {
+            vars.push(self.variable()?);
+            if self.check_peek_token_type(&TokenType::Comma) {
+                self.next_token()?;
+            } else {
+                break;
+            }
+        }
+
+        Ok(vars)
     }
 
     // ---------- Statements ----------
@@ -169,16 +183,22 @@ impl Parser {
         let offset = token.offset();
 
         let kind = match token.ttype() {
-            TokenType::Var => {
-                StmtKind::Declaration(Box::new(self.declaration(true)?))
+            TokenType::Var => StmtKind::Declaration(Box::new(self.declaration(true)?)),
+            TokenType::Val => StmtKind::Declaration(Box::new(self.declaration(false)?)),
+            TokenType::LeftBrace => StmtKind::Block(self.block()?),
+            TokenType::Identifier(_) => self.assignment()?,
+            TokenType::Break => self.get_break()?,
+            TokenType::Continue => self.get_continue()?,
+            TokenType::Return => self.get_return()?,
+            TokenType::Print => self.get_print()?,
+            TokenType::If => self.get_if()?,
+            TokenType::While => self.get_while()?,
+            TokenType::For => self.get_for()?,
+            _ => {
+                let expr = self.expression()?;
+                self.check_next_token_type(&TokenType::Semicolon, ";")?;
+                StmtKind::Expression(expr)
             }
-            TokenType::Val => {
-                StmtKind::Declaration(Box::new(self.declaration(false)?))
-            }
-            TokenType::LeftBrace => {
-                StmtKind::Block(self.block()?)
-            }
-            _ => return Err( Self::unexpected_token(&token, "statement"))
         };
 
         Ok(Stmt { kind, offset })
@@ -187,8 +207,7 @@ impl Parser {
     fn declaration(&mut self, mutable: bool) -> Result<Decl, Error> {
         if mutable {
             self.check_next_token_type(&TokenType::Var, "vr")?;
-        }
-        else {
+        } else {
             self.check_next_token_type(&TokenType::Val, "vl")?;
         }
 
@@ -206,6 +225,42 @@ impl Parser {
             variable: var,
             value: expr,
         })
+    }
+
+    fn assignment(&mut self) -> Result<StmtKind, Error> {
+        todo!()
+    }
+
+    fn target(&mut self) -> Result<Expr, Error> {
+        todo!()
+    }
+
+    fn get_break(&mut self) -> Result<StmtKind, Error> {
+        todo!()
+    }
+
+    fn get_continue(&mut self) -> Result<StmtKind, Error> {
+        todo!()
+    }
+
+    fn get_return(&mut self) -> Result<StmtKind, Error> {
+        todo!()
+    }
+
+    fn get_print(&mut self) -> Result<StmtKind, Error> {
+        todo!()
+    }
+
+    fn get_if(&mut self) -> Result<StmtKind, Error> {
+        todo!()
+    }
+
+    fn get_while(&mut self) -> Result<StmtKind, Error> {
+        todo!()
+    }
+
+    fn get_for(&mut self) -> Result<StmtKind, Error> {
+        todo!()
     }
 
     // ---------- Expressions ----------
