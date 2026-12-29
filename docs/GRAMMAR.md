@@ -59,6 +59,7 @@ Checked by the parser, not expressed in the grammar:
 
 - An `expression` used as a statement must be a call: `f(x);` is correct, `1 + 2;` is a syntax error.
 - `br` and `ct` are allowed only inside a loop.
+- Parentheses are not kept in the AST, so a `target` in parentheses is accepted: `(x) = 1;` means `x = 1;`.
 
 ## Expressions
 

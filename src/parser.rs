@@ -9,6 +9,7 @@ use std::vec::IntoIter;
 
 pub struct Parser {
     tokens: Peekable<IntoIter<Token>>,
+    loop_depth: usize,
 }
 
 impl Parser {
@@ -16,6 +17,7 @@ impl Parser {
     pub fn new(tokens: Vec<Token>) -> Self {
         Parser {
             tokens: tokens.into_iter().peekable(),
+            loop_depth: 0,
         }
     }
 
@@ -45,6 +47,14 @@ impl Parser {
             kind: ErrorKind::Parser,
             text: String::from("Unexpected end"),
             offset: 0,
+        }
+    }
+
+    fn other_error(text: &str, offset: usize) -> Error {
+        Error {
+            kind: ErrorKind::Parser,
+            text: text.to_string(),
+            offset,
         }
     }
 
@@ -107,7 +117,7 @@ impl Parser {
                     kind: ItemKind::Function(Box::new(self.function()?)),
                     offset,
                 },
-                _ => return Err(Self::unexpected_token(&token, "vr, vl or fn")),
+                _ => return Err(Self::unexpected_token(token, "vr, vl or fn")),
             };
             program.push(item);
             token = self.peek_token()?;
@@ -186,7 +196,6 @@ impl Parser {
             TokenType::Var => StmtKind::Declaration(Box::new(self.declaration(true)?)),
             TokenType::Val => StmtKind::Declaration(Box::new(self.declaration(false)?)),
             TokenType::LeftBrace => StmtKind::Block(self.block()?),
-            TokenType::Identifier(_) => self.assignment()?,
             TokenType::Break => self.get_break()?,
             TokenType::Continue => self.get_continue()?,
             TokenType::Return => self.get_return()?,
@@ -194,11 +203,7 @@ impl Parser {
             TokenType::If => self.get_if()?,
             TokenType::While => self.get_while()?,
             TokenType::For => self.get_for()?,
-            _ => {
-                let expr = self.expression()?;
-                self.check_next_token_type(&TokenType::Semicolon, ";")?;
-                StmtKind::Expression(expr)
-            }
+            _ => self.expression_or_assignment()?,
         };
 
         Ok(Stmt { kind, offset })
@@ -227,58 +232,71 @@ impl Parser {
         })
     }
 
-    fn assignment(&mut self) -> Result<StmtKind, Error> {
-        let target = self.target()?;
+    fn expression_or_assignment(&mut self) -> Result<StmtKind, Error> {
+        let expr = self.expression()?;
 
-        let token = self.next_token()?;
-        let op = match token.ttype() {
+        let op = match self.peek_token()?.ttype() {
             TokenType::Equal => AssignOp::Equal,
             TokenType::PlusEqual => AssignOp::EqualAdd,
             TokenType::MinusEqual => AssignOp::EqualSubtract,
             TokenType::StarEqual => AssignOp::EqualMultiply,
-            TokenType::SlashEqual => AssignOp::EqualMultiply,
-            _ => return Err(Self::unexpected_token(&token, "assign operator")),
+            TokenType::SlashEqual => AssignOp::EqualDivide,
+            // no assign operator, only a call is allowed
+            _ => {
+                self.check_next_token_type(&TokenType::Semicolon, ";")?;
+                if !matches!(expr.kind, ExprKind::Call(_)) {
+                    return Err(Self::other_error(
+                        "Only a call can be used as a statement",
+                        expr.offset,
+                    ));
+                }
+                return Ok(StmtKind::Expression(expr));
+            }
         };
 
+        if !Self::is_target(&expr) {
+            return Err(Self::other_error("Invalid assignment target", expr.offset));
+        }
+
+        self.next_token()?;
         let value = self.expression()?;
         self.check_next_token_type(&TokenType::Semicolon, ";")?;
 
         Ok(StmtKind::Assignment(Box::new(Assignment {
-            target,
+            target: expr,
             op,
             value,
         })))
     }
 
-    fn target(&mut self) -> Result<Expr, Error> {
-        let (name, offset) = self.identifier()?;
-        let mut object = Expr {
-            kind: ExprKind::Identifier(name),
-            offset,
-        };
-
-        while self.check_peek_token_type(&TokenType::LeftBracket) {
-            self.next_token()?;
-            let index = self.expression()?;
-            self.check_next_token_type(&TokenType::RightBracket, "]")?;
-
-            object = Expr {
-                kind: ExprKind::Index(Box::new(Index { object, index })),
-                offset,
-            }
+    fn is_target(expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::Identifier(_) => true,
+            ExprKind::Index(index) => Self::is_target(&index.object),
+            _ => false,
         }
-
-        Ok(object)
     }
 
     fn get_break(&mut self) -> Result<StmtKind, Error> {
-        self.check_next_token_type(&TokenType::Break, "br")?;
+        let token = self.next_token()?;
+        if token.ttype() != &TokenType::Break {
+           return Err(Self::unexpected_token(&token, "br"));
+        }
+        if self.loop_depth == 0 {
+            return Err(Self::other_error("Break has to be inside a loop", token.offset()))
+        }
         self.check_next_token_type(&TokenType::Semicolon, ";")?;
         Ok(StmtKind::Break)
     }
 
     fn get_continue(&mut self) -> Result<StmtKind, Error> {
-        self.check_next_token_type(&TokenType::Continue, "ct")?;
+        let token = self.next_token()?;
+        if token.ttype() != &TokenType::Continue {
+            return Err(Self::unexpected_token(&token, "ct"));
+        }
+        if self.loop_depth == 0 {
+            return Err(Self::other_error("Continue has to be inside a loop", token.offset()))
+        }
         self.check_next_token_type(&TokenType::Semicolon, ";")?;
         Ok(StmtKind::Continue)
     }
@@ -313,9 +331,11 @@ impl Parser {
         while self.check_peek_token_type(&TokenType::Else) {
             self.next_token()?;
             if self.check_peek_token_type(&TokenType::If) {
+                self.next_token()?;
                 if_blocks.push((self.expression()?, self.block()?));
             } else {
-                else_block = Some(self.block()?)
+                else_block = Some(self.block()?);
+                break;
             }
         }
 
@@ -328,7 +348,9 @@ impl Parser {
     fn get_while(&mut self) -> Result<StmtKind, Error> {
         self.check_next_token_type(&TokenType::While, "wh")?;
         let condition = self.expression()?;
+        self.loop_depth += 1;
         let block = self.block()?;
+        self.loop_depth -= 1;
 
         Ok(StmtKind::While(Box::new(While { condition, block })))
     }
@@ -347,7 +369,10 @@ impl Parser {
         let lower_bound = self.expression()?;
         self.check_next_token_type(&TokenType::DotDot, "..")?;
         let upper_bound = self.expression()?;
+
+        self.loop_depth += 1;
         let block = self.block()?;
+        self.loop_depth -= 1;
 
         Ok(StmtKind::For(Box::new(For {
             variable,
