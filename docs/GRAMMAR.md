@@ -51,7 +51,7 @@ if              = "if" , expression , block ,
                     { "el" , "if" , expression , block } ,
                     [ "el" , block ] ;
 while           = "wh" , expression , block ;
-for             = "fr" , ( "_" | ( IDENTIFIER , ":" , type ) ) , "in" ,
+for             = "fr" , ( "_" | variable ) , "in" ,
                     expression , ".." , expression , block ;
 ```
 

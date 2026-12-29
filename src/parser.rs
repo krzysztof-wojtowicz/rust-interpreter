@@ -1,7 +1,4 @@
-use crate::ast::{
-    Assignment, Binary, BinaryOp, Block, Call, Decl, Dot, Expr, ExprKind, Fun, Index, Item,
-    ItemKind, Program, Stmt, StmtKind, Type, Unary, UnaryOp, Variable,
-};
+use crate::ast::{Assignment, Binary, BinaryOp, Block, Call, Condition, Decl, Dot, Expr, ExprKind, For, Fun, Index, Item, ItemKind, Program, Stmt, StmtKind, Type, Unary, UnaryOp, Variable, While};
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 use std::iter::Peekable;
@@ -236,31 +233,85 @@ impl Parser {
     }
 
     fn get_break(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        self.check_next_token_type(&TokenType::Break, "br")?;
+        self.check_next_token_type(&TokenType::Semicolon, ";")?;
+        Ok(StmtKind::Break)
     }
 
     fn get_continue(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        self.check_next_token_type(&TokenType::Continue, "ct")?;
+        self.check_next_token_type(&TokenType::Semicolon, ";")?;
+        Ok(StmtKind::Continue)
     }
 
     fn get_return(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        self.check_next_token_type(&TokenType::Return, "rn")?;
+
+        if self.check_peek_token_type(&TokenType::Semicolon) {
+            self.next_token()?;
+            Ok(StmtKind::Return(None))
+        } else {
+            let expr = self.expression()?;
+            self.check_next_token_type(&TokenType::Semicolon, ";")?;
+            Ok(StmtKind::Return(Some(expr)))
+        }
     }
 
     fn get_print(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        self.check_next_token_type(&TokenType::Print, "pt")?;
+        let expr = self.expression()?;
+        self.check_next_token_type(&TokenType::Semicolon, ";")?;
+
+        Ok(StmtKind::Print(expr))
     }
 
     fn get_if(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        self.check_next_token_type(&TokenType::If, "if")?;
+        let mut if_blocks: Vec<(Expr, Block)> = vec![];
+        if_blocks.push((self.expression()?, self.block()?));
+        let mut else_block: Option<Block> = None;
+
+        while self.check_peek_token_type(&TokenType::Else) {
+            self.next_token()?;
+            if self.check_peek_token_type(&TokenType::If) {
+                if_blocks.push((self.expression()?, self.block()?));
+            } else {
+                else_block = Some(self.block()?)
+            }
+        }
+
+        Ok(StmtKind::Condition(Box::new(Condition {
+            if_blocks,
+            else_block,
+        })))
     }
 
     fn get_while(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        self.check_next_token_type(&TokenType::While, "wh")?;
+        let condition = self.expression()?;
+        let block = self.block()?;
+
+        Ok(StmtKind::While(Box::new(While { condition, block })))
     }
 
     fn get_for(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        self.check_next_token_type(&TokenType::For, "fr")?;
+
+        let variable: Option<Variable> = if self.check_peek_token_type(&TokenType::Underscore) {
+            self.next_token()?;
+            None
+        }
+        else {
+            Some(self.variable()?)
+        };
+
+        self.check_next_token_type(&TokenType::In, "in")?;
+        let lower_bound = self.expression()?;
+        self.check_next_token_type(&TokenType::DotDot, "..")?;
+        let upper_bound = self.expression()?;
+        let block = self.block()?;
+
+        Ok(StmtKind::For(Box::new(For { variable, lower_bound, upper_bound, block })))
     }
 
     // ---------- Expressions ----------
