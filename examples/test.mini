@@ -1,8 +1,13 @@
 # main function
 fn mn(args:[s]) -> v {
+    vr x:i = 0;
+
     fr _ in 0..10 {
         wh tr {
             pt "banger";
+            br;
         }
+
+        x += 1;
     }
 }

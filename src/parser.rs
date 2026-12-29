@@ -1,4 +1,7 @@
-use crate::ast::{Assignment, Binary, BinaryOp, Block, Call, Condition, Decl, Dot, Expr, ExprKind, For, Fun, Index, Item, ItemKind, Program, Stmt, StmtKind, Type, Unary, UnaryOp, Variable, While};
+use crate::ast::{
+    AssignOp, Assignment, Binary, BinaryOp, Block, Call, Condition, Decl, Dot, Expr, ExprKind, For,
+    Fun, Index, Item, ItemKind, Program, Stmt, StmtKind, Type, Unary, UnaryOp, Variable, While,
+};
 use crate::error::{Error, ErrorKind};
 use crate::token::{Token, TokenType};
 use std::iter::Peekable;
@@ -225,11 +228,47 @@ impl Parser {
     }
 
     fn assignment(&mut self) -> Result<StmtKind, Error> {
-        todo!()
+        let target = self.target()?;
+
+        let token = self.next_token()?;
+        let op = match token.ttype() {
+            TokenType::Equal => AssignOp::Equal,
+            TokenType::PlusEqual => AssignOp::EqualAdd,
+            TokenType::MinusEqual => AssignOp::EqualSubtract,
+            TokenType::StarEqual => AssignOp::EqualMultiply,
+            TokenType::SlashEqual => AssignOp::EqualMultiply,
+            _ => return Err(Self::unexpected_token(&token, "assign operator")),
+        };
+
+        let value = self.expression()?;
+        self.check_next_token_type(&TokenType::Semicolon, ";")?;
+
+        Ok(StmtKind::Assignment(Box::new(Assignment {
+            target,
+            op,
+            value,
+        })))
     }
 
     fn target(&mut self) -> Result<Expr, Error> {
-        todo!()
+        let (name, offset) = self.identifier()?;
+        let mut object = Expr {
+            kind: ExprKind::Identifier(name),
+            offset,
+        };
+
+        while self.check_peek_token_type(&TokenType::LeftBracket) {
+            self.next_token()?;
+            let index = self.expression()?;
+            self.check_next_token_type(&TokenType::RightBracket, "]")?;
+
+            object = Expr {
+                kind: ExprKind::Index(Box::new(Index { object, index })),
+                offset,
+            }
+        }
+
+        Ok(object)
     }
 
     fn get_break(&mut self) -> Result<StmtKind, Error> {
@@ -300,8 +339,7 @@ impl Parser {
         let variable: Option<Variable> = if self.check_peek_token_type(&TokenType::Underscore) {
             self.next_token()?;
             None
-        }
-        else {
+        } else {
             Some(self.variable()?)
         };
 
@@ -311,7 +349,12 @@ impl Parser {
         let upper_bound = self.expression()?;
         let block = self.block()?;
 
-        Ok(StmtKind::For(Box::new(For { variable, lower_bound, upper_bound, block })))
+        Ok(StmtKind::For(Box::new(For {
+            variable,
+            lower_bound,
+            upper_bound,
+            block,
+        })))
     }
 
     // ---------- Expressions ----------
