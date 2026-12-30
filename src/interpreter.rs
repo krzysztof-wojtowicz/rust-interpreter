@@ -1,6 +1,6 @@
 use crate::ast::{
-    Binary, BinaryOp, Block, Condition, Decl, Expr, ExprKind, Fun, ItemKind, Program, Stmt,
-    StmtKind,
+    Binary, BinaryOp, Block, Condition, Decl, Expr, ExprKind, Fun, Index, ItemKind, Program, Stmt,
+    StmtKind, Unary, UnaryOp,
 };
 use crate::error::{Error, ErrorKind};
 use std::collections::HashMap;
@@ -51,8 +51,8 @@ impl Thread {
 
             // Operations
             ExprKind::Binary(bin) => self.binary(bin, expr.offset),
-            ExprKind::Unary(un) => todo!(),
-            ExprKind::Index(idx) => todo!(),
+            ExprKind::Unary(un) => self.unary(un, expr.offset),
+            ExprKind::Index(index) => self.index(index, expr.offset),
             ExprKind::Dot(dot) => todo!(),
             ExprKind::Call(call) => todo!(),
         }
@@ -83,31 +83,58 @@ impl Thread {
     }
 
     fn int_binary(op: BinaryOp, a: i64, b: i64, offset: usize) -> Result<Value, Error> {
-        // checked_* return None on overflow instead of panicking
-        let result = match op {
-            BinaryOp::Equals => return Ok(Value::Bool(a == b)),
-            BinaryOp::NotEquals => return Ok(Value::Bool(a != b)),
-            BinaryOp::Less => return Ok(Value::Bool(a < b)),
-            BinaryOp::LessEqual => return Ok(Value::Bool(a <= b)),
-            BinaryOp::Greater => return Ok(Value::Bool(a > b)),
-            BinaryOp::GreaterEqual => return Ok(Value::Bool(a >= b)),
-            BinaryOp::Add => a.checked_add(b),
-            BinaryOp::Subtract => a.checked_sub(b),
-            BinaryOp::Multiply => a.checked_mul(b),
-            BinaryOp::Divide if b == 0 => {
-                return Err(Interpreter::error("Division by zero", offset));
-            }
-            BinaryOp::Divide => a.checked_div(b),
+        match op {
+            BinaryOp::Equals => Ok(Value::Bool(a == b)),
+            BinaryOp::NotEquals => Ok(Value::Bool(a != b)),
+            BinaryOp::Less => Ok(Value::Bool(a < b)),
+            BinaryOp::LessEqual => Ok(Value::Bool(a <= b)),
+            BinaryOp::Greater => Ok(Value::Bool(a > b)),
+            BinaryOp::GreaterEqual => Ok(Value::Bool(a >= b)),
+            BinaryOp::Add => Self::map_checked_int(&a.checked_add(b), offset),
+            BinaryOp::Subtract => Self::map_checked_int(&a.checked_sub(b), offset),
+            BinaryOp::Multiply => Self::map_checked_int(&a.checked_mul(b), offset),
+            BinaryOp::Divide if b == 0 => Err(Interpreter::error("Division by zero", offset)),
+            BinaryOp::Divide => Self::map_checked_int(&a.checked_div(b), offset),
             BinaryOp::Or | BinaryOp::And => {
-                return Err(Interpreter::error("Invalid operand types", offset));
+                Err(Interpreter::error("Invalid operand types", offset))
             }
-        };
-
-        result
-            .map(Value::Int)
-            .ok_or_else(|| Interpreter::error("Integer overflow", offset))
+        }
     }
 
+    fn unary(&mut self, un: &Unary, offset: usize) -> Result<Value, Error> {
+        let operand = self.eval(&un.operand)?;
+
+        match (&un.op, operand) {
+            (UnaryOp::Minus, Value::Int(n)) => {
+                Self::map_checked_int(&n.checked_neg(), offset)
+            }
+            (UnaryOp::Neg, Value::Bool(b)) => Ok(Value::Bool(!b)),
+            (UnaryOp::Length, Value::Str(s)) => Ok(Value::Int(s.chars().count() as i64)),
+            (UnaryOp::Length, Value::Array(arr)) => Ok(Value::Int(arr.len() as i64)),
+            _ => Err(Interpreter::error("Invalid operand type", offset)),
+        }
+    }
+    
+    fn index(&mut self, index: &Index, offset: usize) -> Result<Value, Error> {
+        let object = self.eval(&index.object)?;
+        let idx = self.eval(&index.index)?;
+        let idx = Self::unpack_int(&idx, index.index.offset)? as usize;
+
+        let element = match &object {
+            Value::Array(arr) => arr.get(idx).cloned(),
+            Value::Str(s) => s.chars().nth(idx).map(|c| Value::Str(c.to_string())),
+            _ => {
+                return Err(Interpreter::error(
+                    "Only strings and arrays can be indexed",
+                    offset,
+                ));
+            }
+        };
+        element.ok_or_else(|| Interpreter::error("Index out of bounds", offset))
+    }
+
+    // ---------- Statements ----------
+    // exec executes given statement and returns the Flow enum
     fn exec(&mut self, stmt: &Stmt) -> Result<Flow, Error> {
         match &stmt.kind {
             StmtKind::Break => Ok(Flow::Break),
@@ -159,25 +186,6 @@ impl Thread {
         Ok(Flow::Normal)
     }
 
-    fn get_var(&self, name: &str, offset: usize) -> Result<Value, Error> {
-        // search in scopes from inner to outer
-        for scope in self.scopes.iter().rev() {
-            if let Some(value) = scope.get(name) {
-                return Ok(value.clone());
-            }
-        }
-        // search in globals
-        let globals = self
-            .shared
-            .globals
-            .read()
-            .map_err(|_| Interpreter::error("Global variables lock poisoned", offset))?;
-        globals
-            .get(name)
-            .cloned()
-            .ok_or_else(|| Interpreter::error(&format!("Undefined variable {name}"), offset))
-    }
-
     fn print(&mut self, expr: &Expr) -> Result<Flow, Error> {
         let result = self.eval(expr)?;
         match result {
@@ -212,6 +220,38 @@ impl Thread {
             Some(block) => self.exec_block(block),
             None => Ok(Flow::Normal),
         }
+    }
+
+    // ---------- Helpers ----------
+    fn unpack_int(val: &Value, offset: usize) -> Result<i64, Error> {
+        match val {
+            Value::Int(n) => Ok(*n),
+            _ => Err(Interpreter::error("Value has to be an int", offset)),
+        }
+    }
+
+    fn map_checked_int(opt: &Option<i64>, offset: usize) -> Result<Value, Error> {
+        opt.map(Value::Int)
+            .ok_or_else(|| Interpreter::error("Integer overflow", offset))
+    }
+
+    fn get_var(&self, name: &str, offset: usize) -> Result<Value, Error> {
+        // search in scopes from inner to outer
+        for scope in self.scopes.iter().rev() {
+            if let Some(value) = scope.get(name) {
+                return Ok(value.clone());
+            }
+        }
+        // search in globals
+        let globals = self
+            .shared
+            .globals
+            .read()
+            .map_err(|_| Interpreter::error("Global variables lock poisoned", offset))?;
+        globals
+            .get(name)
+            .cloned()
+            .ok_or_else(|| Interpreter::error(&format!("Undefined variable {name}"), offset))
     }
 }
 
