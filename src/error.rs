@@ -3,6 +3,7 @@
 pub enum ErrorKind {
     Lexer,
     Parser,
+    Runtime
 }
 
 #[derive(Clone)]
