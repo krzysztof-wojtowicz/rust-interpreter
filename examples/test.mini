@@ -1,3 +1,16 @@
+fn add(x:i, y:i) -> i {
+    rn x + y;
+}
+
 fn mn() -> v {
-    pt "hello world!"[0] + "ehe";
+    if add(2, 4) > 8 {
+        pt "4 + 2 jest większe niż 8";
+    }
+    el {
+        pt "nie";
+    }
+    pt "--";
+    pt i2s(add(3, 8));
+    pt "--";
+    pt 3.add(4).i2s();
 }

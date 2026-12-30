@@ -1,6 +1,6 @@
 use crate::ast::{
-    Binary, BinaryOp, Block, Condition, Decl, Expr, ExprKind, Fun, Index, ItemKind, Program, Stmt,
-    StmtKind, Unary, UnaryOp,
+    Binary, BinaryOp, Block, Call, Condition, Decl, Dot, Expr, ExprKind, Fun, Index, ItemKind,
+    Program, Stmt, StmtKind, Unary, UnaryOp,
 };
 use crate::error::{Error, ErrorKind};
 use std::collections::HashMap;
@@ -29,9 +29,12 @@ struct Shared {
     globals: RwLock<HashMap<String, Value>>,
 }
 
+const MAX_DEPTH: usize = 500;
+
 struct Thread {
     shared: Arc<Shared>,
     scopes: Vec<HashMap<String, Value>>,
+    depth: usize,
 }
 
 impl Thread {
@@ -53,8 +56,8 @@ impl Thread {
             ExprKind::Binary(bin) => self.binary(bin, expr.offset),
             ExprKind::Unary(un) => self.unary(un, expr.offset),
             ExprKind::Index(index) => self.index(index, expr.offset),
-            ExprKind::Dot(dot) => todo!(),
-            ExprKind::Call(call) => todo!(),
+            ExprKind::Dot(dot) => self.dot(dot, expr.offset),
+            ExprKind::Call(call) => self.call(call, expr.offset),
         }
     }
 
@@ -105,16 +108,14 @@ impl Thread {
         let operand = self.eval(&un.operand)?;
 
         match (&un.op, operand) {
-            (UnaryOp::Minus, Value::Int(n)) => {
-                Self::map_checked_int(&n.checked_neg(), offset)
-            }
+            (UnaryOp::Minus, Value::Int(n)) => Self::map_checked_int(&n.checked_neg(), offset),
             (UnaryOp::Neg, Value::Bool(b)) => Ok(Value::Bool(!b)),
             (UnaryOp::Length, Value::Str(s)) => Ok(Value::Int(s.chars().count() as i64)),
             (UnaryOp::Length, Value::Array(arr)) => Ok(Value::Int(arr.len() as i64)),
             _ => Err(Interpreter::error("Invalid operand type", offset)),
         }
     }
-    
+
     fn index(&mut self, index: &Index, offset: usize) -> Result<Value, Error> {
         let object = self.eval(&index.object)?;
         let idx = self.eval(&index.index)?;
@@ -133,6 +134,52 @@ impl Thread {
         element.ok_or_else(|| Interpreter::error("Index out of bounds", offset))
     }
 
+    fn dot(&mut self, dot: &Dot, offset: usize) -> Result<Value, Error> {
+        todo!()
+    }
+
+    fn call(&mut self, call: &Call, offset: usize) -> Result<Value, Error> {
+        let mut args: Vec<Value> = vec![];
+
+        let name = match &call.callee.kind {
+            ExprKind::Identifier(name) => name,
+            ExprKind::Dot(dot) => {
+                args.push(self.eval(&dot.object)?);
+                &dot.name
+            }
+            _ => return Err(Interpreter::error("Invalid call", offset)),
+        };
+
+        for expr in &call.arguments {
+            args.push(self.eval(expr)?);
+        }
+
+        if let Some(result) = Self::builtin(name, &args, offset) {
+            return result;
+        }
+
+        let fun = self.shared.functions.get(name).cloned().ok_or_else(|| {
+            Interpreter::error(&format!("There is no function named {name}"), offset)
+        })?;
+
+        self.run_fun(&fun, args, offset)
+    }
+
+    // ---------- Built in functions ----------
+    fn builtin(name: &str, args: &[Value], offset: usize) -> Option<Result<Value, Error>> {
+        let result = match (name, args) {
+            ("i2s", [Value::Int(n)]) => Ok(Value::Str(n.to_string())),
+            ("b2s", [Value::Bool(b)]) => Ok(Value::Str(if *b { "tr" } else { "fl" }.to_string())),
+            ("s2i", [Value::Str(s)]) => s
+                .parse()
+                .map(Value::Int)
+                .map_err(|_| Interpreter::error("String is not a valid int", offset)),
+            ("i2s" | "b2s" | "s2i", _) => Err(Interpreter::error("Invalid arguments", offset)),
+            _ => return None,
+        };
+        Some(result)
+    }
+
     // ---------- Statements ----------
     // exec executes given statement and returns the Flow enum
     fn exec(&mut self, stmt: &Stmt) -> Result<Flow, Error> {
@@ -149,23 +196,6 @@ impl Thread {
             StmtKind::Condition(cond) => self.condition(cond),
             StmtKind::While(wh) => todo!(),
             StmtKind::For(fr) => todo!(),
-        }
-    }
-
-    fn call(&mut self, fun: &Fun, args: Vec<Value>) -> Result<Value, Error> {
-        let params = fun
-            .parameters
-            .iter()
-            .map(|(name, _, _)| name.clone())
-            .zip(args)
-            .collect();
-        let old = std::mem::replace(&mut self.scopes, vec![params]);
-        let result = self.exec_block(&fun.block);
-        self.scopes = old;
-
-        match result? {
-            Flow::Return(value) => Ok(value),
-            _ => Ok(Value::Void),
         }
     }
 
@@ -253,6 +283,29 @@ impl Thread {
             .cloned()
             .ok_or_else(|| Interpreter::error(&format!("Undefined variable {name}"), offset))
     }
+
+    fn run_fun(&mut self, fun: &Fun, args: Vec<Value>, offset: usize) -> Result<Value, Error> {
+        if self.depth >= MAX_DEPTH {
+            return Err(Interpreter::error("Too deep recursion", offset));
+        }
+
+        let params = fun
+            .parameters
+            .iter()
+            .map(|(name, _, _)| name.clone())
+            .zip(args)
+            .collect();
+        let old = std::mem::replace(&mut self.scopes, vec![params]);
+        self.depth += 1;
+        let result = self.exec_block(&fun.block);
+        self.depth -= 1;
+        self.scopes = old;
+
+        match result? {
+            Flow::Return(value) => Ok(value),
+            _ => Ok(Value::Void),
+        }
+    }
 }
 
 pub struct Interpreter {
@@ -280,6 +333,7 @@ impl Interpreter {
         let mut parent = Thread {
             shared,
             scopes: vec![],
+            depth: 0,
         };
 
         for d in global_declarations {
@@ -306,7 +360,7 @@ impl Interpreter {
             .get("mn")
             .cloned()
             .ok_or_else(|| Self::error("There is no main function", 0))?;
-        self.parent.call(&main, vec![])?;
+        self.parent.run_fun(&main, vec![], 0)?;
         Ok(())
     }
 
