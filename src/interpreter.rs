@@ -1,7 +1,4 @@
-use crate::ast::{
-    Binary, BinaryOp, Block, Call, Condition, Decl, Dot, Expr, ExprKind, Fun, Index, ItemKind,
-    Program, Stmt, StmtKind, Unary, UnaryOp,
-};
+use crate::ast::{AssignOp, Assignment, Binary, BinaryOp, Block, Call, Condition, Decl, Dot, Expr, ExprKind, For, Fun, Index, ItemKind, Program, Stmt, StmtKind, Unary, UnaryOp, While};
 use crate::error::{Error, ErrorKind};
 use std::collections::HashMap;
 use std::io::Write;
@@ -72,8 +69,11 @@ impl Thread {
         }
 
         let right = self.eval(&bin.right)?;
+        Self::apply_binary(bin.op, left, right, offset)
+    }
 
-        match (bin.op, left, right) {
+    fn apply_binary(op: BinaryOp, left: Value, right: Value, offset: usize) -> Result<Value, Error> {
+        match (op, left, right) {
             (BinaryOp::Or | BinaryOp::And, Value::Bool(_), Value::Bool(b)) => Ok(Value::Bool(b)),
             (BinaryOp::Equals, Value::Bool(a), Value::Bool(b)) => Ok(Value::Bool(a == b)),
             (BinaryOp::NotEquals, Value::Bool(a), Value::Bool(b)) => Ok(Value::Bool(a != b)),
@@ -188,14 +188,96 @@ impl Thread {
             StmtKind::Continue => Ok(Flow::Continue),
             StmtKind::Return(None) => Ok(Flow::Return(Value::Void)),
             StmtKind::Return(Some(expr)) => Ok(Flow::Return(self.eval(expr)?)),
-            StmtKind::Declaration(decl) => todo!(),
-            StmtKind::Assignment(assign) => todo!(),
+            StmtKind::Declaration(decl) => self.declaration(decl),
+            StmtKind::Assignment(assign) => self.assignment(assign),
             StmtKind::Print(expr) => self.print(expr),
-            StmtKind::Expression(expr) => todo!(),
+            StmtKind::Expression(expr) => {self.eval(expr)?; Ok(Flow::Normal)}
             StmtKind::Block(block) => self.exec_block(block),
             StmtKind::Condition(cond) => self.condition(cond),
-            StmtKind::While(wh) => todo!(),
-            StmtKind::For(fr) => todo!(),
+            StmtKind::While(wh) => self.exec_while(wh),
+            StmtKind::For(fr) => self.exec_for(fr),
+        }
+    }
+
+    fn declaration(&mut self, decl: &Decl) -> Result<Flow, Error> {
+        let value = self.eval(&decl.value)?;
+        let (name, _, offset) = &decl.variable;
+        self.add_var(name, value, *offset)?;
+        Ok(Flow::Normal)
+    }
+
+    fn assignment(&mut self, assign: &Assignment) -> Result<Flow, Error> {
+        let offset = assign.target.offset;
+        let mut path = vec![];
+        let name = self.target(&assign.target, &mut path)?;
+
+        let op = match assign.op {
+            AssignOp::Equal => None,
+            AssignOp::EqualAdd => Some(BinaryOp::Add),
+            AssignOp::EqualSubtract => Some(BinaryOp::Subtract),
+            AssignOp::EqualMultiply => Some(BinaryOp::Multiply),
+            AssignOp::EqualDivide => Some(BinaryOp::Divide),
+        };
+
+        let value = match op {
+            None => self.eval(&assign.value)?,
+            Some(op) => {
+                let old = self.with_var(name, offset, |var| Ok(Self::element(var, &path)?.clone()))?;
+                let right = self.eval(&assign.value)?;
+                Self::compound(op, old, right, offset)?
+            }
+        };
+
+        self.with_var(name, offset, |var| {
+            *Self::element(var, &path)? = value;
+            Ok(())
+        })?;
+        Ok(Flow::Normal)
+    }
+
+    fn target<'a>(
+        &mut self,
+        expr: &'a Expr,
+        path: &mut Vec<(usize, usize)>,
+    ) -> Result<&'a str, Error> {
+        match &expr.kind {
+            ExprKind::Identifier(name) => Ok(name),
+            ExprKind::Index(index) => {
+                let name = self.target(&index.object, path)?;
+                let idx = self.eval(&index.index)?;
+                let idx = Self::unpack_int(&idx, index.index.offset)? as usize;
+                path.push((idx, expr.offset));
+                Ok(name)
+            }
+            _ => Err(Interpreter::error("Invalid assignment target", expr.offset)),
+        }
+    }
+
+    fn element<'a>(var: &'a mut Value, path: &[(usize, usize)]) -> Result<&'a mut Value, Error> {
+        let mut current = var;
+        for (idx, offset) in path {
+            current = match current {
+                Value::Array(arr) => arr
+                    .get_mut(*idx)
+                    .ok_or_else(|| Interpreter::error("Index out of bounds", *offset))?,
+                _ => {
+                    return Err(Interpreter::error(
+                        "Only array elements can be assigned",
+                        *offset,
+                    ));
+                }
+            };
+        }
+        Ok(current)
+    }
+
+    fn compound(op: BinaryOp, old: Value, right: Value, offset: usize) -> Result<Value, Error> {
+        match (op, old) {
+            (BinaryOp::Add, Value::Array(mut arr)) => {
+                arr.push(right);
+                Ok(Value::Array(arr))
+            }
+            (op, old) => Self::apply_binary(op, old, right, offset),
         }
     }
 
@@ -252,11 +334,52 @@ impl Thread {
         }
     }
 
+    fn exec_while(&mut self, wh: &While) -> Result<Flow, Error> {
+        while Self::unpack_bool(&self.eval(&wh.condition)?, wh.condition.offset)? {
+            match self.exec_block(&wh.block)? {
+                Flow::Break => break,
+                Flow::Return(value) => return Ok(Flow::Return(value)),
+                Flow::Normal | Flow::Continue => {}
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
+    fn exec_for(&mut self, fr: &For) -> Result<Flow, Error> {
+        let lower_bound = Self::unpack_int(&self.eval(&fr.lower_bound)?, fr.lower_bound.offset)?;
+        let upper_bound = Self::unpack_int(&self.eval(&fr.upper_bound)?, fr.upper_bound.offset)?;
+
+        for i in lower_bound..upper_bound {
+            let mut scope = HashMap::new();
+            if let Some((name, _, _)) = &fr.variable {
+                scope.insert(name.clone(), Value::Int(i));
+            }
+
+            self.scopes.push(scope);
+            let result = self.exec_block(&fr.block);
+            self.scopes.pop();
+
+            match result? {
+                Flow::Break => break,
+                Flow::Return(value) => return Ok(Flow::Return(value)),
+                Flow::Normal | Flow::Continue => {}
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
     // ---------- Helpers ----------
     fn unpack_int(val: &Value, offset: usize) -> Result<i64, Error> {
         match val {
             Value::Int(n) => Ok(*n),
             _ => Err(Interpreter::error("Value has to be an int", offset)),
+        }
+    }
+
+    fn unpack_bool(val: &Value, offset: usize) -> Result<bool, Error> {
+        match val {
+            Value::Bool(b) => Ok(*b),
+            _ => Err(Interpreter::error("Value has to be a bool", offset))
         }
     }
 
@@ -282,6 +405,38 @@ impl Thread {
             .get(name)
             .cloned()
             .ok_or_else(|| Interpreter::error(&format!("Undefined variable {name}"), offset))
+    }
+
+    fn add_var(&mut self, name: &str, val: Value, offset: usize) -> Result<(), Error> {
+        let scope = self
+            .scopes
+            .last_mut()
+            .ok_or_else(|| Interpreter::error("No scope for variable", offset))?;
+        scope.insert(name.to_string(), val);
+        Ok(())
+    }
+
+    fn with_var<T>(
+        &mut self,
+        name: &str,
+        offset: usize,
+        action: impl FnOnce(&mut Value) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        for scope in self.scopes.iter_mut().rev() {
+            if let Some(value) = scope.get_mut(name) {
+                return action(value);
+            }
+        }
+
+        let mut globals = self
+            .shared
+            .globals
+            .write()
+            .map_err(|_| Interpreter::error("Global variables lock poisoned", offset))?;
+        match globals.get_mut(name) {
+            Some(value) => action(value),
+            None => Err(Interpreter::error(&format!("Undefined variable {name}"), offset)),
+        }
     }
 
     fn run_fun(&mut self, fun: &Fun, args: Vec<Value>, offset: usize) -> Result<Value, Error> {
